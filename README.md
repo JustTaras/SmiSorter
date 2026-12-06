@@ -2,30 +2,80 @@
 
 A .NET 8 console application that performs a stable external merge sort on tab-separated text files. The numeric sort key is always the **third TSV column**. All original row text and columns are preserved.
 
+The project can be run directly with .NET 8 or as a Docker container. Docker does not bind the application to one input file: mount a folder and pass different input/output paths on every run.
+
 ## Requirements
 
+### Run without Docker
 - .NET 8 SDK
 - Enough disk space for temporary sorted runs and the final output
 
-## Build
+### Run with Docker
+- Docker Desktop (Windows/macOS) or Docker Engine (Linux)
+- Enough disk space for temporary sorted runs and the final output
+
+## Build with Docker
+
+Run these commands from the project root, where `Dockerfile` is located:
+
+```powershell
+docker build -t smi-sorter .
+```
+
+## Run with Docker on Windows
+
+Create a folder for input and output files, for example `D:\Data`, and put the source file there.
+
+```powershell
+docker run --rm `
+  -v "D:\Data:/data" `
+  smi-sorter `
+  --input /data/input.smi `
+  --output /data/sorted.smi `
+  --memory-mb 1024
+```
+
+The `-v "D:\Data:/data"` option makes the Windows folder available inside the container as `/data`. The input and output paths passed to SmiSorter must use the container path (`/data/...`), not the Windows path.
+
+To sort another file, keep the same Docker image and change only the file names:
+
+```powershell
+docker run --rm `
+  -v "D:\Data:/data" `
+  smi-sorter `
+  --input /data/another-file.smi `
+  --output /data/another-file-sorted.smi `
+  --memory-mb 1024
+```
+
+You can also use a single-line command:
+
+```powershell
+docker run --rm -v "D:\Data:/data" smi-sorter --input /data/input.smi --output /data/sorted.smi --memory-mb 1024
+```
+
+## Optional Docker settings
+
+The application accepts these command-line options:
+
+- `--input <path>`: input TSV/SMI file (required).
+- `--output <path>`: output file (required).
+- `--memory-mb <number>`: target memory budget for chunk records; default `1024`, minimum `64`.
+- `--temp-dir <path>`: directory for temporary run files. By default, `.smisorter-temp` is created beside the output file.
+- `--fan-in <number>`: maximum number of temporary runs merged at once; default `32`, clamped to `2..128`.
+
+The `--memory-mb` option is the sorter's internal target budget, not a hard Docker or operating-system memory limit. Docker memory limits can be configured separately, but should be set higher than the internal budget to leave room for the .NET runtime and I/O buffers.
+
+## Run without Docker
 
 ```powershell
 dotnet build .\src\SmiSorter\SmiSorter.csproj -c Release
-```
 
-## Run
-
-```powershell
 dotnet run --project .\src\SmiSorter\SmiSorter.csproj -c Release -- `
   --input "D:\Data\input.smi" `
   --output "D:\Data\sorted.smi" `
   --memory-mb 1024
 ```
-
-Optional arguments:
-
-- `--temp-dir <path>`: directory for temporary run files. Defaults to `.smisorter-temp` beside the output.
-- `--fan-in <number>`: maximum number of temporary runs merged at once (default 32, clamped to 2..128).
 
 ## Algorithm
 
@@ -47,6 +97,8 @@ The original line is written unchanged (apart from normalizing line endings to t
 ## Memory and disk
 
 `--memory-mb` is a target budget for chunk records, not a hard operating-system memory limit. The sorter uses approximately 65% of that value as its estimated record budget to leave headroom for .NET runtime objects and I/O buffers. Actual process memory can be higher, especially for unusually long rows. Temporary disk usage can be substantial: allow space for the input-sized sorted runs, intermediate merge output, and final output. Temporary files are retained in the work directory if sorting fails, for diagnostics; successful runs clean them up.
+
+When running in Docker, temporary files are written inside the mounted data folder by default, so they remain on the host disk and have enough space available alongside the input and output files.
 
 ## Exit codes
 

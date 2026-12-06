@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+.git/
+.gitignore
+**/.smisorter-temp/
+*.smi
+*.tsv
+*.zip
